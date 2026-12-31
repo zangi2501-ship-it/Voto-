@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">VotoControl</string>
+    <string name="login_subtitle">Rosales · Ayuntamiento 2027</string>
+    <string name="cd_back">Regresar</string>
+    <string name="cd_close">Cerrar</string>
+    <string name="cd_display_help">Pantalla y ayuda</string>
+    <string name="cd_change_pin">Cambiar PIN</string>
+    <string name="cd_logout">Cerrar sesión</string>
+    <string name="cd_toggle_pin_visibility">Mostrar u ocultar PIN</string>
+    <string name="cd_attached_photo">Foto adjunta</string>
+    <string name="cd_fullscreen_photo">Ver foto en grande</string>
+    <string name="cd_map_zoom_in">Acercar mapa</string>
+    <string name="cd_map_zoom_out">Alejar mapa</string>
+    <string name="cd_map_center_mine">Centrar en mis casillas</string>
+    <string name="cd_map_full_state">Ver todo Chihuahua</string>
+    <string name="cd_app_logo">Icono de urna electoral VotoControl</string>
+</resources>

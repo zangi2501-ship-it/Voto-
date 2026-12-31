@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Ballot paper dropping into the box -->
+    <path
+        android:pathData="M43,27 L65,27 C66.6,27 68,28.4 68,30 L68,51 L40,51 L40,30 C40,28.4 41.4,27 43,27 Z"
+        android:fillColor="#FFFFFFFF" />
+    <!-- Emerald checkmark on ballot -->
+    <path
+        android:pathData="M47,38 L52,43 L62,33"
+        android:strokeColor="#FF0E7A5A"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- Ballot box lid -->
+    <path
+        android:pathData="M31,49 L77,49 C79.2,49 81,50.8 81,53 L81,56 L27,56 L27,53 C27,50.8 28.8,49 31,49 Z"
+        android:fillColor="#FFDEDBFF" />
+    <!-- Slot cutout -->
+    <path
+        android:pathData="M38,51 L70,51 L70,54.2 L38,54.2 Z"
+        android:fillColor="#FF1B1464" />
+    <!-- Ballot box body -->
+    <path
+        android:pathData="M29,57 L79,57 L79,76 C79,79.3 76.3,82 73,82 L35,82 C31.7,82 29,79.3 29,76 Z"
+        android:fillColor="#FFFFFFFF" />
+    <!-- Subtle geometric ribbon / seal stripe -->
+    <path
+        android:pathData="M43,66.5 L65,66.5 C66.4,66.5 67.5,67.6 67.5,69 C67.5,70.4 66.4,71.5 65,71.5 L43,71.5 C41.6,71.5 40.5,70.4 40.5,69 C40.5,67.6 41.6,66.5 43,66.5 Z"
+        android:fillColor="#FF3B33B0" />
+</vector>

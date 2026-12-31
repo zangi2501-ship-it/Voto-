@@ -1,0 +1,152 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ruta(c, id) { return /databases/$(database)/documents/$(c)/$(id); }
+    function conSesion() { return request.auth != null; }
+    function perfil() { return get(ruta('usuarios', request.auth.uid)).data; }
+    function activo() {
+      return conSesion() && exists(ruta('usuarios', request.auth.uid)) && perfil().activo == true;
+    }
+    function esAdmin() { return activo() && perfil().rol == 'ADMIN'; }
+    function esMpio() { return activo() && perfil().rol == 'COORD_MUNICIPIO'; }
+    function esZona() { return activo() && perfil().rol == 'COORDINADOR'; }
+    function mando() { return esAdmin() || esMpio() || esZona(); }
+    function enMunicipio(mid) { return esAdmin() || (esMpio() && perfil().municipioId == mid); }
+    function casilla(id) { return get(ruta('casillas', id)).data; }
+    function veTodoDe(id) {
+      return esAdmin() || (esMpio() && perfil().municipioId == casilla(id).municipioId);
+    }
+    function asignada(id) { return activo() && int(id) in perfil().casillasIds; }
+    function operador() { return perfil().rol in ['TITULAR', 'CAPTURISTA']; }
+    function campo() { return perfil().rol in ['TITULAR', 'CAPTURISTA', 'COORDINADOR']; }
+    function puedeOperar(id) { return veTodoDe(id) || (asignada(id) && operador()); }
+    function puedeCampo(id) { return veTodoDe(id) || (asignada(id) && campo()); }
+    function puedeLeer(id) { return veTodoDe(id) || asignada(id); }
+    function cambios() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function mismoMunicipio() {
+      return resource.data.municipioId == perfil().municipioId
+        && request.resource.data.municipioId == perfil().municipioId;
+    }
+    function camposContacto() {
+      return request.resource.data.keys()
+        .hasOnly(['nombre', 'rol', 'telefono', 'casillasIds', 'municipioId', 'activo']);
+    }
+    // Voto secreto: nunca se guarda por quién votó un elector.
+    function votoSecreto() { return request.resource.data.get('partidoVotado', null) == null; }
+    match /config/setup {
+      allow read: if true;
+      allow create: if esAdmin();
+      allow update: if esAdmin() && cambios().hasOnly(['simulacro']);
+      allow delete: if false;
+    }
+    match /config/ajustes {
+      allow read: if activo();
+      allow create, update: if esAdmin();
+      allow delete: if false;
+    }
+    match /municipios/{mid} {
+      allow read: if activo();
+      allow write: if esAdmin();
+    }
+    match /usuarios/{uid} {
+      allow read: if conSesion() && (request.auth.uid == uid || esAdmin()
+        || (esMpio() && resource.data.municipioId == perfil().municipioId));
+      // El primer administrador solo puede crearse mientras no exista config/setup.
+      allow create: if esAdmin()
+        || (esMpio()
+            && !(request.resource.data.rol in ['ADMIN', 'COORD_MUNICIPIO'])
+            && request.resource.data.municipioId == perfil().municipioId)
+        || (conSesion() && request.auth.uid == uid
+            && request.resource.data.rol == 'ADMIN'
+            && !exists(ruta('config', 'setup')));
+      allow update: if esAdmin()
+        || (esMpio() && mismoMunicipio()
+            && !(resource.data.rol in ['ADMIN', 'COORD_MUNICIPIO'])
+            && !(request.resource.data.rol in ['ADMIN', 'COORD_MUNICIPIO']));
+      allow delete: if false;
+    }
+    match /directorio/{uid} {
+      allow read: if activo();
+      allow create: if esAdmin()
+        || (esMpio() && camposContacto()
+            && request.resource.data.rol == 'COORDINADOR'
+            && request.resource.data.municipioId == perfil().municipioId);
+      allow update: if esAdmin()
+        || (esMpio() && camposContacto() && mismoMunicipio()
+            && resource.data.rol == 'COORDINADOR'
+            && request.resource.data.rol == 'COORDINADOR');
+      allow delete: if false;
+    }
+    match /directorioCampo/{uid} {
+      allow read: if esAdmin() || esZona()
+        || (esMpio() && resource.data.municipioId == perfil().municipioId);
+      allow create: if esAdmin()
+        || (esMpio() && camposContacto()
+            && request.resource.data.rol in ['TITULAR', 'CAPTURISTA', 'SUPERVISOR']
+            && request.resource.data.municipioId == perfil().municipioId);
+      allow update: if esAdmin()
+        || (esMpio() && camposContacto() && mismoMunicipio()
+            && resource.data.rol in ['TITULAR', 'CAPTURISTA', 'SUPERVISOR']
+            && request.resource.data.rol in ['TITULAR', 'CAPTURISTA', 'SUPERVISOR']);
+      allow delete: if false;
+    }
+    match /historico/{hid} {
+      allow read: if mando();
+      allow write: if esAdmin();
+    }
+    match /metas/{sec} {
+      allow read: if mando();
+      allow write: if esAdmin() || esMpio();
+    }
+    match /casillas/{id} {
+      allow read: if activo();
+      allow create: if enMunicipio(request.resource.data.municipioId);
+      allow delete: if enMunicipio(resource.data.municipioId)
+        && resource.data.votaron == 0 && resource.data.cerrada == false;
+      allow update: if
+        (enMunicipio(resource.data.municipioId)
+          && (esAdmin() || request.resource.data.municipioId == resource.data.municipioId))
+        || (asignada(id) && resource.data.cerrada == false && (
+              (operador() && cambios().hasOnly(['votos', 'votaron', 'ultimoHash', 'ultimoEn', 'jornada']))
+              || (perfil().rol == 'TITULAR' && request.resource.data.cerrada == true
+                  && cambios().hasOnly(['votos', 'votaron', 'ultimoHash', 'cerrada', 'cierreEn', 'firmaCierre']))))
+        || (asignada(id) && campo()
+            && cambios().hasOnly(['jornada', 'ultimoEn', 'incidencias', 'lat', 'lng', 'actaOficial', 'ultimoHash'])
+            && (resource.data.cerrada == false || !cambios().hasAny(['jornada', 'ultimoEn']))
+            && (resource.data.cerrada == true || !cambios().hasAny(['actaOficial'])));
+      match /electores/{eid} {
+        allow read: if puedeLeer(id);
+        allow create: if veTodoDe(id) && votoSecreto();
+        allow delete: if veTodoDe(id);
+        allow update: if puedeOperar(id) && votoSecreto()
+          && (veTodoDe(id) || casilla(id).cerrada == false)
+          && cambios().hasOnly(['votoEmitido', 'partidoVotado', 'registradoPor', 'actualizadoEn'])
+          && !(resource.data.votoEmitido == true && request.resource.data.votoEmitido == true);
+      }
+      match /bitacora/{bid} {
+        allow read: if puedeLeer(id);
+        allow create: if puedeCampo(id) && request.resource.data.usuarioId == request.auth.uid;
+        allow update, delete: if false;
+      }
+      match /actas/{aid} {
+        allow read: if puedeLeer(id);
+        allow create: if puedeOperar(id) && request.resource.data.cerradoPor == request.auth.uid;
+        allow update, delete: if false;
+      }
+      match /actasOficiales/{vid} {
+        allow read: if puedeLeer(id);
+        allow create: if puedeCampo(id) && casilla(id).cerrada == true
+          && request.resource.data.porId == request.auth.uid;
+        allow update, delete: if false;
+      }
+      match /fotos/{fid} {
+        allow read: if puedeLeer(id);
+        allow create: if puedeCampo(id)
+          && request.resource.data.keys().hasOnly(['tipo', 'refId', 'data', 'hash', 'bytes', 'por', 'porId', 'en'])
+          && request.resource.data.porId == request.auth.uid
+          && request.resource.data.data.size() < 700000;
+        allow update, delete: if false;
+      }
+    }
+  }
+}
