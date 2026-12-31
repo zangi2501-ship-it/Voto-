@@ -423,7 +423,7 @@ fun LoginScreen(
             }
 
             Text(
-                text = "Voto secreto · Bitácora SHA-256 · Sincronización en tiempo real",
+                text = "Voto secreto · Bitácora SHA-256 · v${com.example.BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.suave,
                 fontWeight = FontWeight.Medium

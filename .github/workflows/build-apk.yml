@@ -33,11 +33,23 @@ jobs:
             echo "::error::Falta app/google-services.json en el repositorio. Sube ese archivo antes de compilar el APK."
             exit 1
           fi
+          if grep -Eq "ID_DEL_PROYECTO|CLAVE_DE_API|remixed-project-id" app/google-services.json; then
+            echo "::error::app/google-services.json contiene valores de plantilla (no reales)."
+            exit 1
+          fi
+          if ! grep -q "com.aistudio.votocontrol.rxmqkt" app/google-services.json; then
+            echo "::error::app/google-services.json no corresponde al paquete com.aistudio.votocontrol.rxmqkt."
+            exit 1
+          fi
           if [ ! -f app/src/main/res/values/firebase_applet_config.xml ]; then
             echo "::error::Falta app/src/main/res/values/firebase_applet_config.xml en el repositorio."
             exit 1
           fi
-          echo "Firebase config files present."
+          if ! grep -Eq 'name="firestore_database_id"[^>]*>[^<]+' app/src/main/res/values/firebase_applet_config.xml; then
+            echo "::error::firebase_applet_config.xml no contiene un firestore_database_id válido."
+            exit 1
+          fi
+          echo "Firebase config files verified."
 
       - name: Restore debug keystore
         run: |
@@ -50,6 +62,7 @@ jobs:
               -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android | grep -E "SHA1:|SHA256:" || true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

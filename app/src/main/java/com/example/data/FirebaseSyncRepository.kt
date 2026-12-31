@@ -73,40 +73,53 @@ class FirebaseSyncRepository(
     private val onPendingChanged: (Boolean) -> Unit,
     private val onStateMerged: (FirebaseSnapshotBundle) -> Unit
 ) {
-    val initError: String? = ensureFirebaseInitialized(context)
-    val available: Boolean = initError == null
+    private val _initError: String?
+    private val auth: FirebaseAuth?
+    private val firestore: FirebaseFirestore?
 
-    private val auth: FirebaseAuth? = if (available) {
-        try {
-            FirebaseAuth.getInstance()
-        } catch (_: Exception) {
-            null
-        }
-    } else null
+    val initError: String? get() = _initError
+    val available: Boolean get() = _initError == null && auth != null && firestore != null
 
-    private val firestore: FirebaseFirestore? = if (available) {
-        try {
-            val dbId = runCatching { context.getString(R.string.firestore_database_id) }
-                .getOrNull()
-                ?.takeIf { it.isNotBlank() }
-            val instance = if (dbId != null) {
-                FirebaseFirestore.getInstance(dbId)
-            } else {
-                FirebaseFirestore.getInstance()
+    init {
+        var error = ensureFirebaseInitialized(context)
+        var fa: FirebaseAuth? = null
+        var db: FirebaseFirestore? = null
+
+        if (error == null) {
+            try {
+                fa = FirebaseAuth.getInstance()
+            } catch (e: Exception) {
+                error = "Error al inicializar Firebase Auth: ${e.localizedMessage ?: e.javaClass.simpleName}"
             }
-            instance.also { db ->
+        }
+
+        if (error == null) {
+            try {
+                val dbId = runCatching { context.getString(R.string.firestore_database_id) }
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                val instance = if (dbId != null) {
+                    FirebaseFirestore.getInstance(dbId)
+                } else {
+                    FirebaseFirestore.getInstance()
+                }
                 try {
-                    db.firestoreSettings = FirebaseFirestoreSettings.Builder()
+                    instance.firestoreSettings = FirebaseFirestoreSettings.Builder()
                         .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
                         .build()
                 } catch (_: IllegalStateException) {
                     // Settings already configured for this process.
                 }
+                db = instance
+            } catch (e: Exception) {
+                error = "Error al inicializar Firestore: ${e.localizedMessage ?: e.javaClass.simpleName}"
             }
-        } catch (_: Exception) {
-            null
         }
-    } else null
+
+        _initError = error
+        auth = fa
+        firestore = db
+    }
 
     private var setupListener: ListenerRegistration? = null
     private val dataListeners = mutableListOf<ListenerRegistration>()
@@ -145,8 +158,8 @@ class FirebaseSyncRepository(
     }
 
     suspend fun signIn(usuario: String, pin: String): Result<Usuario> {
-        val fa = auth ?: return Result.failure(IllegalStateException("Firebase no está configurado."))
-        val db = firestore ?: return Result.failure(IllegalStateException("Firestore no está configurado."))
+        val fa = auth ?: return Result.failure(IllegalStateException(_initError ?: "Firebase no está configurado."))
+        val db = firestore ?: return Result.failure(IllegalStateException(_initError ?: "Firestore no está configurado."))
         return try {
             val res = fa.signInWithEmailAndPassword(authEmail(usuario), authPassword(pin)).awaitTask()
             val uid = res.user?.uid ?: return Result.failure(IllegalStateException("No se obtuvo el usuario."))
@@ -193,8 +206,8 @@ class FirebaseSyncRepository(
         seedState: AppState,
         creadoEn: String
     ): Result<Usuario> {
-        val fa = auth ?: return Result.failure(IllegalStateException("Firebase no está configurado."))
-        val db = firestore ?: return Result.failure(IllegalStateException("Firestore no está configurado."))
+        val fa = auth ?: return Result.failure(IllegalStateException(_initError ?: "Firebase no está configurado."))
+        val db = firestore ?: return Result.failure(IllegalStateException(_initError ?: "Firestore no está configurado."))
         return try {
             val authRes = fa.createUserWithEmailAndPassword(authEmail(usuario), authPassword(pin)).awaitTask()
             val uid = authRes.user?.uid ?: return Result.failure(IllegalStateException("No se pudo crear el administrador."))
@@ -807,7 +820,7 @@ class FirebaseSyncRepository(
         pin: String,
         creadoEn: String
     ): Result<String> {
-        val db = firestore ?: return Result.failure(IllegalStateException("Firestore no está configurado."))
+        val db = firestore ?: return Result.failure(IllegalStateException(_initError ?: "Firestore no está configurado."))
         if (pin.length != 6 || !pin.all(Char::isDigit)) {
             return Result.failure(IllegalArgumentException("El PIN debe ser de 6 dígitos."))
         }
@@ -1068,7 +1081,7 @@ class FirebaseSyncRepository(
         roomState: AppState,
         actualizadoEn: String
     ): Result<String> {
-        val db = firestore ?: return Result.failure(IllegalStateException("Firestore no está configurado."))
+        val db = firestore ?: return Result.failure(IllegalStateException(_initError ?: "Firestore no está configurado."))
         return try {
             val existingMun = db.collection(COL_MUNICIPIOS).get().awaitTask().documents.map { it.id }.toSet()
             val existingCas = db.collection(COL_CASILLAS).get().awaitTask().documents.map { it.id }.toSet()
