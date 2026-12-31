@@ -182,7 +182,7 @@ fun LoginScreen(
                                 color = c.erTx
                             )
                             Text(
-                                text = "Falta el archivo app/google-services.json en el proyecto. Agrégalo y habilita Correo/contraseña en Firebase Authentication para iniciar sesión en tiempo real.",
+                                text = if (errorText.isNotBlank()) errorText else "Falta el archivo app/google-services.json en esta compilación. Asegúrate de instalar la versión más reciente del APK.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.erTx
                             )

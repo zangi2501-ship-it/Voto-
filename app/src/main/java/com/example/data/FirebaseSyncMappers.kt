@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.firestore.DocumentSnapshot
@@ -44,12 +45,45 @@ object FirebaseSyncMappers {
 
     private const val SECONDARY_APP_NAME = "secondary_user_creator"
 
-    fun isFirebaseAvailable(context: Context): Boolean =
-        try {
-            FirebaseApp.getApps(context).isNotEmpty()
-        } catch (_: Exception) {
-            false
+    fun ensureFirebaseInitialized(context: Context): String? {
+        return try {
+            if (FirebaseApp.getApps(context).isNotEmpty()) {
+                return null
+            }
+            val initialized = FirebaseApp.initializeApp(context)
+            if (initialized != null) {
+                return null
+            }
+            // Fallback using generated resources from app/google-services.json
+            val pkg = context.packageName
+            val res = context.resources
+            fun str(name: String): String? {
+                val id = res.getIdentifier(name, "string", pkg)
+                return if (id != 0) res.getString(id).takeIf { it.isNotBlank() } else null
+            }
+            val appId = str("google_app_id")
+            val apiKey = str("google_api_key")
+            val projectId = str("project_id")
+            if (appId == null || apiKey == null || projectId == null) {
+                return "No se encontraron los recursos de Firebase (google_app_id / google_api_key / project_id). Recompila con app/google-services.json."
+            }
+            val opts = FirebaseOptions.Builder()
+                .setApplicationId(appId)
+                .setApiKey(apiKey)
+                .setProjectId(projectId)
+                .apply {
+                    str("gcm_defaultSenderId")?.let { setGcmSenderId(it) }
+                    str("google_storage_bucket")?.let { setStorageBucket(it) }
+                }
+                .build()
+            FirebaseApp.initializeApp(context, opts)
+            null
+        } catch (e: Exception) {
+            e.localizedMessage ?: "No se pudo inicializar Firebase."
         }
+    }
+
+    fun isFirebaseAvailable(context: Context): Boolean = ensureFirebaseInitialized(context) == null
 
     fun authEmail(usuario: String): String =
         "${usuario.trim().lowercase(Locale.ROOT)}@votocontrol.invalid"

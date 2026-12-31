@@ -221,6 +221,7 @@ class VotoViewModel(application: Application) : AndroidViewModel(application) {
                         listo = true,
                         firebaseAvailable = false,
                         setupStatus = SetupStatus.NO_CONFIGURADO,
+                        loginError = firebaseRepo.initError ?: "",
                         ahoraMs = System.currentTimeMillis()
                     )
                 }

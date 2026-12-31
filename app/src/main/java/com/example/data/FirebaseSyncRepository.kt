@@ -35,10 +35,10 @@ import com.example.data.FirebaseSyncMappers.electorToCreateMap
 import com.example.data.FirebaseSyncMappers.formatError
 import com.example.data.FirebaseSyncMappers.fotoToMap
 import com.example.data.FirebaseSyncMappers.getSecondaryAuth
+import com.example.data.FirebaseSyncMappers.ensureFirebaseInitialized
 import com.example.data.FirebaseSyncMappers.historicoDocId
 import com.example.data.FirebaseSyncMappers.historicoFromDoc
 import com.example.data.FirebaseSyncMappers.historicoToMap
-import com.example.data.FirebaseSyncMappers.isFirebaseAvailable
 import com.example.data.FirebaseSyncMappers.jornadaToMap
 import com.example.data.FirebaseSyncMappers.municipioFromDoc
 import com.example.data.FirebaseSyncMappers.usuarioFromDoc
@@ -73,26 +73,38 @@ class FirebaseSyncRepository(
     private val onPendingChanged: (Boolean) -> Unit,
     private val onStateMerged: (FirebaseSnapshotBundle) -> Unit
 ) {
-    val available: Boolean = isFirebaseAvailable(context)
+    val initError: String? = ensureFirebaseInitialized(context)
+    val available: Boolean = initError == null
 
-    private val auth: FirebaseAuth? = if (available) FirebaseAuth.getInstance() else null
-    private val firestore: FirebaseFirestore? = if (available) {
-        val dbId = runCatching { context.getString(R.string.firestore_database_id) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-        val instance = if (dbId != null) {
-            FirebaseFirestore.getInstance(dbId)
-        } else {
-            FirebaseFirestore.getInstance()
+    private val auth: FirebaseAuth? = if (available) {
+        try {
+            FirebaseAuth.getInstance()
+        } catch (_: Exception) {
+            null
         }
-        instance.also { db ->
-            try {
-                db.firestoreSettings = FirebaseFirestoreSettings.Builder()
-                    .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
-                    .build()
-            } catch (_: IllegalStateException) {
-                // Settings already configured for this process.
+    } else null
+
+    private val firestore: FirebaseFirestore? = if (available) {
+        try {
+            val dbId = runCatching { context.getString(R.string.firestore_database_id) }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+            val instance = if (dbId != null) {
+                FirebaseFirestore.getInstance(dbId)
+            } else {
+                FirebaseFirestore.getInstance()
             }
+            instance.also { db ->
+                try {
+                    db.firestoreSettings = FirebaseFirestoreSettings.Builder()
+                        .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
+                        .build()
+                } catch (_: IllegalStateException) {
+                    // Settings already configured for this process.
+                }
+            }
+        } catch (_: Exception) {
+            null
         }
     } else null
 
